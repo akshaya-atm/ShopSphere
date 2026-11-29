@@ -43,8 +43,6 @@ There are 17 tools in total across `CommonChatTools`, `GuestChatTools`, `AuthCha
 3. If any product runs out partway through, the products already deducted are restored and the order fails with a "just sold out" message.
 4. The order is saved and the cart is cleared.
 
-Each product's deduction is atomic. The order as a whole is protected by restoring stock on failure, not by a single transaction (see Known Limitations).
-
 ## 🚀 Getting Started
 
 ### Prerequisites
@@ -147,9 +145,3 @@ ShopSphere/
 ├── ShopSphere-Frontend/      Storefront, admin dashboard and chat widget (html, css/, js/)
 └── presentation-deck/        Technical presentation and the assistant demo video
 ```
-
-## ⚠️ Known Limitations
-
-- **Checkout isn't one transaction:** stock deduction is atomic per product, but saving the order is a separate step, so a database failure at that point could leave stock deducted without an order.
-- **No automated tests yet.**
-- **Local setup only:** CORS and the frontend's API address are set for `localhost`, and chat history is kept in memory.
