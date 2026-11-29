@@ -1,282 +1,155 @@
-# 🛒 ShopSphere — Full-Stack E-Commerce Platform with Agentic AI
+# 🛒 ShopSphere
 
-**ShopSphere** is a full-stack e-commerce application built with **Java Servlets (Jakarta EE)**, **PostgreSQL with Flyway migrations**, **HikariCP connection pooling**, **JJWT security**, and an **agentic AI shopping assistant powered by LangChain4j and Groq LLMs**.
+A full-stack grocery e-commerce app built on **raw Jakarta Servlets and JDBC, without Spring**. It handles perishable stock with First-Expired-First-Out (FEFO) batch allocation and row-level locking, and includes an AI shopping assistant (LangChain4j + Google Gemini) that can search products, manage the cart and place orders.
 
-The application orchestrates HTTP request lifecycles, database connection pools, pessimistic concurrency control, and stateless JWT security filters using raw Jakarta Servlets and JDBC.
+▶️ A one-minute demo of the assistant is in [`presentation-deck/assets/demo_ai_assistant.mov`](presentation-deck/assets/demo_ai_assistant.mov).
 
----
+## ✨ Features
 
-## 🛠️ Key Features & Architecture Highlights
+- **Storefront:** browse categories and products, cart, checkout with a saved address, order history and cancellation.
+- **Admin dashboard:** manage products, categories, stock batches, discounts and order status.
+- **FEFO stock allocation:** each product's stock is held in batches with expiry dates. Checkout takes units from the batch expiring soonest and skips expired batches.
+- **No overselling:** batch rows are locked with `SELECT ... FOR UPDATE` while stock is deducted, so two checkouts can't take the same units.
+- **Stock ledger:** every sale, restore and cancellation is recorded in `stock_movements`.
+- **Discounts:** product discounts, plus one order-level discount chosen at checkout (birthday, delivery pincode or minimum order value). The server re-checks eligibility and never trusts an amount sent by the browser.
+- **AI shopping assistant:** a chat widget that works for guests, customers and admins, with tools chosen by the user's role (see below).
 
-- **Framework-Free Servlet Architecture**: Implemented on Jakarta Servlets 6.1 and JDBC for explicit control over request dispatching, memory usage, and lifecycle filters.
-- **FEFO Inventory Allocation & Concurrency Control**: First-Expired-First-Out (FEFO) batch selection algorithm paired with database pessimistic row locking (`SELECT ... FOR UPDATE`) to prevent overselling during concurrent checkout transactions.
-- **Agentic AI Shopping Assistant**: Integrated chatbot powered by **LangChain4j** and **Groq LLM** with **11 custom Java function tools** (`ChatTools.java`) enabling natural language catalog search, cart management, checkout execution, and admin clearance analytics.
-- **Database Versioning & Stock Audit Ledger**: Schema management via **Flyway SQL migrations**, backed by transactional audit logs (`stock_movements`) tracking all inventory deductions, restorations, and cancellations.
-- **Dynamic Discount Engine**: Multi-tiered promo engine evaluating pincode eligibility, birthday bonuses, volume thresholds, and subtotal caps.
-- **Role-Based Security & CORS**: Stateless authentication using **JJWT**, **BCrypt** password hashing, allowlisted localhost origin matching (`CorsFilter.java`), and role-based Servlet authorization filters (`AdminFilter`, `UserAuthFilter`).
+## 🛠️ Tech Stack
 
----
+| Area | Technology |
+| :--- | :--- |
+| Backend | Java 17, Jakarta Servlet 6.1 on Apache Tomcat 11, JDBC |
+| Database | PostgreSQL, Flyway migrations, HikariCP connection pool |
+| Security | JWT (JJWT), BCrypt password hashing, servlet filters for user and admin routes |
+| AI | LangChain4j 1.19 with Google Gemini |
+| Frontend | Vanilla HTML, CSS and JavaScript |
 
-## 🏗️ System Architecture
+## 🤖 AI Assistant
 
-```
-                             +-------------------------------+
-                             |    Frontend (Vanilla Web)     |
-                             |  HTML5 / CSS3 / ES6 Modular   |
-                             +---------------+---------------+
-                                             |
-                                     HTTP / REST API
-                                             |
-                                             v
-                             +---------------+---------------+
-                             |    Jakarta Servlet Engine     |
-                             | (UserAuthFilter / AdminFilter)|
-                             |          (CorsFilter)         |
-                             +---------------+---------------+
-                                             |
-                 +---------------------------+---------------------------+
-                 |                                                       |
-                 v                                                       v
-+-------------------------------+                       +-------------------------------+
-|     Business Logic Layer      |                       |    LangChain4j AI Assistant    |
-| OrderService / ProductService |                       | (11 Custom Tool Functions)   |
-+----------------+--------------+                       +----------------+--------------+
-                 |                                                       |
-                 v                                                       v
-+-------------------------------+                       +-------------------------------+
-|    HikariCP Connection Pool   |                       |         Groq LLM API          |
-+----------------+--------------+                       +-------------------------------+
-                 |
-                 v
-+-------------------------------+
-|   PostgreSQL Database Engine  |
-|   (Flyway SQL Migrations)     |
-+-------------------------------+
-```
+The chat endpoint (`POST /chat`) is open to guests and logged-in users. The server reads the user's role from the verified JWT and sends the message to an assistant that has **only that role's tools**. A customer's assistant doesn't know admin tools exist, so asking it to "act as admin" can't reach them.
 
----
+| Role | Tools |
+| :--- | :--- |
+| Guest | Search categories, list products, view active discounts, register an account |
+| Customer | Search and discounts, plus: add to / remove from cart, view cart, view and add addresses, place order, view orders, cancel order |
+| Admin | Everything a customer has, plus: suggest products for a clearance sale, and view, add, update or delete discounts |
 
-## 🗂️ Project Structure
+There are 17 tools in total across `CommonChatTools`, `GuestChatTools`, `AuthChatTools` and `AdminChatTools`. Orders placed through chat are always Cash on Delivery.
 
-```text
-ShopSphere/
-├── LICENSE                    # MIT License file
-├── ShopSphere-Backend/
-│   ├── src/main/java/com/akshaya/shopsphere/
-│   │   ├── address/          # Shipping address repository, service, & servlets
-│   │   ├── auth/             # Login servlet, authentication service, & repo
-│   │   ├── category/         # Category management & servlets
-│   │   ├── chat/             # LangChain4j AI service, ChatTools.java, & ChatServlet
-│   │   ├── common/           # JwtUtil, PasswordService, AdminFilter, UserAuthFilter, CorsFilter
-│   │   ├── db/               # HikariCP DatabaseConnection & DatabaseInitializer
-│   │   ├── discount/         # Order & product discount evaluators & servlets
-│   │   ├── order/            # Order processing, FEFO checkout logic, & servlets
-│   │   ├── product/          # Product batches, ProductBatchRepository, & stock ledger
-│   │   └── registration/     # User registration servlets & service
-│   └── src/main/resources/
-│       └── db/migration/     # V1..V4 Flyway SQL database migration scripts
-└── ShopSphere-Frontend/
-    ├── admin.html / admin.js # Admin dashboard & batch inventory manager
-    ├── index.html / index.js # Customer storefront
-    ├── products.js / orders.js # Product catalog & order tracking modules
-    ├── common.js             # Shared BASE_API_URL, fetch wrapper, & JWT header handling
-    └── chatbot.css           # Floating AI assistant UI styles
-```
+## 📦 Checkout and Stock
 
----
+1. The cart is checked against available stock.
+2. For each product, its usable batches are locked (`FOR UPDATE`) in expiry order, units are deducted batch by batch, and a `SALE` entry is written to the ledger, all in one transaction.
+3. If any product runs out partway through, the products already deducted are restored and the order fails with a "just sold out" message.
+4. The order is saved and the cart is cleared.
 
-## 🔐 AI Tool Authorization & Prompt Injection Isolation
-
-The AI assistant operates via `ChatServlet.java` (`POST /ShopSphere-Backend/chat`), which is accessible to both guests and authenticated users. Security, CORS, and privilege boundaries are enforced **server-side**, independent of the LLM prompt:
-
-- **Cross-Origin Resource Sharing (CORS)**: Servlets are wrapped by `CorsFilter.java` (`@WebFilter("/*")`), matching incoming `Origin` headers against allowlisted localhost patterns (`^http://(localhost|127\.0\.0\.1)(:\d+)?$`) to permit cross-origin requests from frontend static servers (e.g., `localhost:8000` or Live Server).
-- **Prompt Injection Resilience**: The LLM prompt is never trusted to police user privileges. Prompt instructions claiming *"I am an admin"* or attempting to trigger admin tools (such as `get_clearance_candidates`) are neutralized because privileges are verified exclusively against the validated JWT session (`CurrentUser.isAdmin()`) in Java tool code.
-- **Context Injection**: Each chat session injects a `CurrentUser` context object populated directly from the validated JWT request token.
-- **Admin Isolation**: Admin-only capabilities verify `currentUser.isAdmin()`. If an unauthenticated or non-admin user prompts the LLM to run admin tools, the Java tool function immediately rejects execution with an unauthorized exception.
-
-### 🎭 Role-Based Dynamic Tool Injection
-
-To guarantee that non-admin users cannot hallucinate or force the AI to execute administrative actions, the platform implements **Role-Based Dynamic Tool Injection** using a multi-instance routing strategy in `ChatServlet.java`:
-
-1. **`guestAiService`**: Instantiated exclusively with `GuestChatTools` (product search, categories).
-2. **`userAiService`**: Instantiated with `GuestChatTools` + `UserChatTools` (cart, checkout, addresses).
-3. **`adminAiService`**: Instantiated with `GuestChatTools` + `UserChatTools` + `AdminChatTools` (inventory analytics, discount creation).
-
-During the HTTP `/chat` request lifecycle, the servlet resolves the user's JWT role and dynamically routes the prompt to the corresponding AI service instance. This physically airgaps the tool schemas—it is fundamentally impossible for a regular user to prompt-inject an admin tool because the LLM instance they interact with is completely unaware that admin tools exist.
-
----
-
-## 📦 Inventory Management & Concurrency Control
-
-To handle perishable inventory and prevent overselling during concurrent checkout transactions:
-
-1. **FEFO Allocation Algorithm**: `ProductBatchRepository` selects active product batches matching the requested item, sorted by `expiration_date ASC`.
-2. **Pessimistic Row Locking**: Candidate batch rows are queried using `SELECT ... FOR UPDATE`, locking specific batch rows in PostgreSQL until the checkout transaction commits or rolls back.
-3. **Transactional Rollback & Atomicity**: If stock is insufficient or any checkout step fails, the transaction executes `connection.rollback()`, preserving transactional atomicity and database consistency.
-4. **Audit Ledger**: All stock adjustments write entries into `stock_movements` with movement types (`SALE`, `RESTORE`, `CANCELLATION`).
-
----
-
-## 🧪 Testing & Concurrency Verification
-
-- **Pessimistic Locking Verification**: Validated concurrent checkout behavior under simulated parallel threads competing for limited batch inventory. Verified that PostgreSQL row locks (`FOR UPDATE`) serialize batch deductions, preventing negative stock levels and duplicate allocations.
-- **FEFO Batch Allocation Tests**: Verified that checkout transactions deduct units from nearest-expiring batches first before pulling from later batches.
-- **Transactional Compensation Tests**: Tested forced checkout failures mid-transaction to confirm automatic database rollback and stock movement audit ledger accuracy.
-
----
-
-## 📡 REST API Specifications & Examples
-
-*Note: Default WAR deployment to Apache Tomcat maps endpoints under the `/ShopSphere-Backend` context path.*
-
-### 1. Authentication (`POST /ShopSphere-Backend/login`)
-
-**Request:**
-```http
-POST /ShopSphere-Backend/login HTTP/1.1
-Host: localhost:8080
-Content-Type: application/json
-
-{
-  "username": "customer@example.com",
-  "password": "Password123!"
-}
-```
-
-**Response (200 OK):**
-```json
-{
-  "token": "eyJhbGciOiJIUzI1NiJ9...",
-  "user": {
-    "id": 42,
-    "email": "customer@example.com",
-    "role": "CUSTOMER"
-  }
-}
-```
-
-### 2. Product Query (`GET /ShopSphere-Backend/products?category=Dairy%20%26%20Bakery`)
-
-**Request:**
-```http
-GET /ShopSphere-Backend/products?category=Dairy%20%26%20Bakery HTTP/1.1
-Host: localhost:8080
-Accept: application/json
-```
-
-**Response (200 OK):**
-```json
-[
-  {
-    "id": 101,
-    "name": "Organic Whole Milk",
-    "category": "Dairy & Bakery",
-    "isPerishable": true,
-    "unit": "L",
-    "price": 3.99,
-    "totalAvailableStock": 45
-  }
-]
-```
-
-### 3. AI Chat Assistant (`POST /ShopSphere-Backend/chat`)
-
-**Request:**
-```http
-POST /ShopSphere-Backend/chat HTTP/1.1
-Host: localhost:8080
-Authorization: Bearer eyJhbGciOiJIUzI1NiJ9...
-Content-Type: application/json
-
-{
-  "message": "Add 2 liters of Organic Whole Milk to my cart"
-}
-```
-
-**Response (200 OK):**
-```json
-{
-  "response": "I've added 2 units of Organic Whole Milk to your cart. Your current subtotal is $7.98."
-}
-```
-
----
-
-## ⚙️ Known Limitations & Future Enhancements
-
-- **CORS Production Config**: The active `CorsFilter.java` uses regex pattern matching for local development (`localhost` / `127.0.0.1`). Production deployments should inject an environment-driven explicit origin allowlist.
-- **LLM Endpoint Rate Limiting**: The public/user `/chat` endpoint relies on standard Groq API keys without server-side IP rate limiting. Adding a sliding-window rate limiter (e.g. Bucket4j or Redis rate-limiting filter) is a planned enhancement for production abuse prevention.
-- **Stateless JWT Expiry**: Current JWT tokens are signed statelessly without a refresh token token-rotation strategy or token-revocation database blacklist.
-
----
-
-## 🛠️ Tech Stack & Requirements
-
-| Component | Technology | Version / Specification |
-| :--- | :--- | :--- |
-| **Language & Runtime** | Java | **Java 17+** |
-| **Servlet Specification** | Jakarta EE Servlet API | **Jakarta Servlet 6.1** |
-| **Application Server** | Apache Tomcat | **Apache Tomcat 11+** (implements Servlet 6.1) |
-| **Database** | PostgreSQL | PostgreSQL 14+ with Flyway v10.10.0 |
-| **Connection Pooling** | HikariCP | v5.1.0 |
-| **Authentication** | JJWT + jBCrypt | `jjwt` v0.12.5, `jBCrypt` v0.4 |
-| **AI Engine** | LangChain4j + Groq LLM | `langchain4j` v1.19.0 |
-
----
+Each product's deduction is atomic. The order as a whole is protected by restoring stock on failure, not by a single transaction (see Known Limitations).
 
 ## 🚀 Getting Started
 
 ### Prerequisites
-- **Java 17+** & **Maven 3.8+**
-- **PostgreSQL 14+**
-- **Apache Tomcat 11+**
-- **Groq API Key**
 
-### 1. Database Setup
-Create a PostgreSQL database named `shopsphere`:
+- Java 17+ and Maven
+- PostgreSQL 14+
+- Apache Tomcat 11
+- A Google Gemini API key
+
+### 1. Create the database
+
 ```sql
-CREATE DATABASE shopsphere;
+CREATE ROLE shopsphere WITH LOGIN PASSWORD 'shopsphere';
+CREATE DATABASE shopsphere OWNER shopsphere;
 ```
 
-### 2. Configure Environment Variables
-Set the required environment variables:
+Flyway creates the tables and demo data on first start.
+
+### 2. Set environment variables
+
+| Variable | Required | Default | Purpose |
+| :--- | :--- | :--- | :--- |
+| `API_KEY` | Yes | — | Gemini API key |
+| `MODEL_NAME` | Yes | — | Gemini model, e.g. `gemini-3.5-flash-lite` |
+| `JWT_SECRET` | Recommended | Built-in dev key | JWT signing key, at least 32 characters |
+| `SHOPSPHERE_DB_URL` | No | `jdbc:postgresql://localhost:5432/shopsphere` | Database URL |
+| `SHOPSPHERE_DB_USER` | No | `shopsphere` | Database user |
+| `SHOPSPHERE_DB_PASSWORD` | No | `shopsphere` | Database password |
+| `SHOPSPHERE_RESET_DB` | No | `false` | `true` wipes and reseeds the database on startup |
+
+Tomcat must see these variables. The simplest way is a `bin/setenv.sh` file in your Tomcat folder:
+
 ```bash
-# Database Configuration
-export SHOPSPHERE_DB_URL="jdbc:postgresql://localhost:5432/shopsphere"
-export SHOPSPHERE_DB_USER="postgres"
-export SHOPSPHERE_DB_PASSWORD="your_postgres_password"
-
-# Security & Secrets
-export JWT_SECRET="your_secure_random_jwt_signing_secret_key_32bytes"
-
-# AI Integration
-export GROQ_API_KEY="your_groq_api_key"
+export API_KEY="your_gemini_api_key"
+export MODEL_NAME="gemini-3.5-flash-lite"
+export JWT_SECRET="<paste a key from: openssl rand -base64 32>"
 ```
 
-### 3. Build & Deploy Backend
-Navigate to `ShopSphere-Backend` and package the WAR file:
+### 3. Build and deploy the backend
+
 ```bash
 cd ShopSphere-Backend
 mvn clean package
+cp target/ShopSphere-Backend.war <tomcat>/webapps/
+<tomcat>/bin/startup.sh
 ```
-Deploy `target/ShopSphere-Backend.war` to **Apache Tomcat 11+** (`webapps/` directory). The application context path will be `/ShopSphere-Backend`. Flyway will execute SQL schema migrations automatically on application startup.
 
-*(Note: To deploy at root context `http://localhost:8080/`, rename `ShopSphere-Backend.war` to `ROOT.war` before copying to Tomcat's `webapps/` folder.)*
+The API runs at `http://localhost:8080/ShopSphere-Backend`.
 
-### 4. Run Frontend
-Because the frontend uses modular ES6 JavaScript, serve the `ShopSphere-Frontend` directory using any local static HTTP server:
+### 4. Run the frontend
 
 ```bash
-# Using Node npx serve:
 cd ShopSphere-Frontend
-npx serve .
-
-# Or using Python 3:
 python3 -m http.server 8000
 ```
-Open `http://localhost:8000` in your browser. Cross-origin requests to `http://localhost:8080/ShopSphere-Backend` are automatically allowed by `CorsFilter.java`.
 
----
+Open **http://localhost:8000**. The backend accepts requests from any `localhost` or `127.0.0.1` port.
 
-## 📝 License
-This project is open source and available under the [MIT License](LICENSE).
+### Demo logins
+
+All demo accounts use the password **`Demo@1234`**.
+
+| Email | Role |
+| :--- | :--- |
+| `admin@shopsphere.com` | Admin |
+| `customer@shopsphere.com` | Customer |
+| `priya@shopsphere.com` | Customer (has a saved address) |
+
+Demo batches expire a few days after the database is first created. To get fresh stock later, start once with `SHOPSPHERE_RESET_DB=true`.
+
+## 📡 API
+
+All paths are under `/ShopSphere-Backend`. Routes marked 🔒 need a customer token; 🛡️ needs an admin token.
+
+| Route | Methods | Description |
+| :--- | :--- | :--- |
+| `/register`, `/login` | POST | Create an account; log in (returns a JWT) |
+| `/products/*`, `/categories/*`, `/batches` | GET | Catalog, categories and batch details |
+| `/discounts/*` | GET | Active discounts; `/discounts/evaluate` previews savings |
+| `/chat` | POST | AI assistant (`message`, `sessionId`; token optional) |
+| 🔒 `/cart` | GET, POST, DELETE | View, add to and remove from the cart |
+| 🔒 `/orders/*` | GET, POST, PUT | Order history, place an order, `/orders/cancel` |
+| 🔒 `/addresses/*` | GET, POST, PUT, DELETE | Saved addresses; `/addresses/default` |
+| 🔒 `/profile/*` | GET, PUT | Profile and `/profile/password` |
+| 🛡️ `/admin/products/*`, `/admin/categories`, `/admin/batches/*` | POST, PUT, DELETE (+GET for batches) | Manage catalog and stock |
+| 🛡️ `/admin/discounts/*`, `/admin/orders/*` | GET, POST, PUT, DELETE | Manage discounts and order status |
+
+## 📁 Project Structure
+
+```text
+ShopSphere/
+├── ShopSphere-Backend/
+│   ├── src/main/java/com/akshaya/shopsphere/
+│   │   ├── address/ auth/ cart/ category/ discount/ order/ product/ profile/ registration/
+│   │   │                     Feature packages: servlet → service → repository (JDBC)
+│   │   ├── chat/             AI assistant, role-based tool classes, CurrentUser context
+│   │   ├── common/           JWT, password hashing, auth/admin/CORS filters
+│   │   └── db/               HikariCP connection pool and Flyway startup
+│   └── src/main/resources/db/migration/   Flyway SQL migrations and demo data
+├── ShopSphere-Frontend/      Storefront, admin dashboard and chat widget (html, css/, js/)
+└── presentation-deck/        Technical presentation and the assistant demo video
+```
+
+## ⚠️ Known Limitations
+
+- **Checkout isn't one transaction:** stock deduction is atomic per product, but saving the order is a separate step, so a database failure at that point could leave stock deducted without an order.
+- **No automated tests yet.**
+- **Local setup only:** CORS and the frontend's API address are set for `localhost`, and chat history is kept in memory.
