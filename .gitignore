@@ -1,6 +1,6 @@
 # ==========================================================================
-   ShopSphere — Git Ignore Specification
-   ==========================================================================
+# ShopSphere — Git Ignore Specification
+# ==========================================================================
 
 # OS Generated Files
 .DS_Store
@@ -24,3 +24,8 @@ target/
 **/target/
 *.log
 scratch/
+
+# Secrets (keep the template)
+.env
+.env.*
+!.env.example
