@@ -2,8 +2,6 @@
 
 A full-stack grocery e-commerce app built on **raw Jakarta Servlets and JDBC, without Spring**. It handles perishable stock with First-Expired-First-Out (FEFO) batch allocation and row-level locking, and includes an AI shopping assistant (LangChain4j + Google Gemini) that can search products, manage the cart and place orders.
 
-▶️ A one-minute demo of the assistant is in [`presentation-deck/assets/demo_ai_assistant.mov`](presentation-deck/assets/demo_ai_assistant.mov).
-
 ## ✨ Features
 
 - **Storefront:** browse categories and products, cart, checkout with a saved address, order history and cancellation.
@@ -142,6 +140,4 @@ ShopSphere/
 │   │   ├── common/           JWT, password hashing, auth/admin/CORS filters
 │   │   └── db/               HikariCP connection pool and Flyway startup
 │   └── src/main/resources/db/migration/   Flyway SQL migrations and demo data
-├── ShopSphere-Frontend/      Storefront, admin dashboard and chat widget (html, css/, js/)
-└── presentation-deck/        Technical presentation and the assistant demo video
-```
+└──  ShopSphere-Frontend/      Storefront, admin dashboard and chat widget (html, css/, js/)```
